@@ -1,0 +1,33 @@
+/* static/style.css */
+/* 自訂捲軸 */
+/* 使用 Tailwind CSS，這個檔案主要用於額外的客製化 */
+
+/* Noto Sans TC 也可以在 HTML head 中直接引入 */
+/* @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap'); */
+
+body {
+    font-family: 'Noto Sans TC', sans-serif;
+}
+
+/* 訊息氣泡的陰影和過渡效果 */
+.p-3 {
+    transition: transform 0.2s ease-in-out;
+}
+.p-3:hover {
+    transform: translateY(-2px);
+}
+.shadow-md {
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+.shadow-lg {
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+/* 按鈕的過渡效果 */
+button {
+    transition: background-color 0.3s ease, transform 0.2s ease;
+}
+button:hover {
+    transform: translateY(-2px);
+}
+

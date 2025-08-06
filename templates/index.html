@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG 聊天室</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+        }
+        .chat-container {
+            /* 自訂捲軸樣式 */
+            scrollbar-width: thin;
+            scrollbar-color: #CBD5E0 #E2E8F0;
+        }
+        .chat-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .chat-container::-webkit-scrollbar-track {
+            background: #E2E8F0;
+            border-radius: 10px;
+        }
+        .chat-container::-webkit-scrollbar-thumb {
+            background-color: #CBD5E0;
+            border-radius: 10px;
+            border: 2px solid #E2E8F0;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 flex h-screen overflow-hidden text-gray-800">
+
+    <div class="w-1/4 p-4 border-r border-gray-200 bg-white shadow-lg flex flex-col">
+        <h1 class="text-2xl font-bold mb-6 text-center text-indigo-600">RAG 聊天室</h1>
+
+        <form action="{{ url_for('new_room') }}" method="post" class="mb-4">
+            <button type="submit" class="w-full bg-indigo-500 text-white font-semibold py-2 px-4 rounded-xl shadow-md hover:bg-indigo-600 transition duration-300">
+                + 新增房間
+            </button>
+        </form>
+
+        <div class="flex-grow overflow-y-auto chat-container">
+            <ul class="space-y-2">
+                {% for room_id, room_name in rooms.items() %}
+                <li class="relative group">
+                    <a href="{{ url_for('room', room_id=room_id) }}" class="flex items-center justify-between p-3 rounded-xl {% if room_id == current %}bg-indigo-100 text-indigo-700 font-bold shadow-sm{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %} transition duration-200">
+                        <span class="room-name-display" id="name-{{ room_id }}">{{ room_name }}</span>
+                    </a>
+                    {% if room_id == current %}
+                    <div class="absolute right-2 top-1/2 -translate-y-1/2 flex space-x-2 opacity-100 transition-opacity duration-200">
+                        <button type="button" title="重新命名" onclick="renameRoom('{{ room_id }}')" class="text-gray-500 hover:text-blue-500">
+                             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                             </svg>
+                         </button>
+                        <form action="{{ url_for('clear_room', room_id=room_id) }}" method="post" onsubmit="return confirm('確定要清除此房間的歷史紀錄嗎？');">
+                            <button type="submit" title="清除歷史紀錄" class="text-gray-500 hover:text-orange-500">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </form>
+                        <form action="{{ url_for('delete_room', room_id=room_id) }}" method="post" onsubmit="return confirm('確定要刪除此房間嗎？');">
+                            <button type="submit" title="刪除房間" class="text-gray-500 hover:text-red-500">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </button>
+                        </form>
+                    </div>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+
+    <div class="flex-grow flex flex-col bg-gray-50">
+        {% if current %}
+        <header class="p-4 border-b border-gray-200 bg-white shadow-sm flex items-center justify-between">
+            <h2 class="text-xl font-bold">房間: <span class="text-indigo-600">{{ rooms[current] }}</span></h2>
+            <div class="flex items-center space-x-4">
+                <label for="model-select" class="font-semibold text-sm text-gray-500">模型:</label>
+                <select id="model-select" class="p-2 border border-gray-300 rounded-xl bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200">
+                    {% for name in VLLM_MODELS %}
+                        <option value="{{ name }}" {% if name == 'Qwen' %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+                <label for="top_n" class="font-semibold text-sm text-gray-500">檢索數:</label>
+                <input type="number" id="top_n" name="top_n" value="5" min="1" max="10" class="w-16 p-2 border border-gray-300 rounded-xl bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200">
+                <label for="lang-select" class="font-semibold text-sm text-gray-500">翻譯:</label>
+                <select id="lang-select" class="p-2 border border-gray-300 rounded-xl bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200">
+                    <option value="zh-tw">繁體中文</option>
+                    <option value="en">English</option>
+                    <option value="ja">日本語</option>
+                    <option value="ko">한국어</option>
+                </select>
+            </div>
+        </header>
+
+        <div id="chat-history" class="flex-grow p-6 overflow-y-auto chat-container">
+        </div>
+
+        <div class="p-4 border-t border-gray-200 bg-white shadow-inner">
+            <form id="chat-form" class="flex space-x-2 mb-2">
+                <input type="text" id="query-input" name="query" placeholder="輸入您的訊息..." autocomplete="off"
+                         class="flex-grow p-3 border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200">
+                <button type="submit" class="bg-indigo-500 text-white p-3 rounded-xl shadow-md hover:bg-indigo-600 transition duration-300">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                    </svg>
+                </button>
+            </form>
+            <div class="flex space-x-2">
+                <button id="export-word-btn" class="flex-grow bg-blue-500 text-white font-semibold py-2 px-4 rounded-xl shadow-md hover:bg-blue-600 transition duration-300" disabled>
+                    匯出為 Word
+                </button>
+                <button id="export-ppt-btn" class="flex-grow bg-blue-500 text-white font-semibold py-2 px-4 rounded-xl shadow-md hover:bg-blue-600 transition duration-300" disabled>
+                    匯出為 PPT
+                </button>
+            </div>
+        </div>
+        {% else %}
+        <div class="flex-grow flex items-center justify-center text-gray-400 text-lg">
+            請從左側選擇一個房間，或建立一個新房間。
+        </div>
+        {% endif %}
+    </div>
+
+    <script id="chat-history-data" type="application/json">
+        {{ chat_history | tojson | safe }}
+    </script>
+
+    <script>
+        const chatForm = document.getElementById('chat-form');
+        const queryInput = document.getElementById('query-input');
+        const chatHistory = document.getElementById('chat-history');
+        const modelSelect = document.getElementById('model-select');
+        const topNInput = document.getElementById('top_n');
+        const langSelect = document.getElementById('lang-select');
+        const exportWordBtn = document.getElementById('export-word-btn');
+        const exportPptBtn = document.getElementById('export-ppt-btn');
+        const currentRoomId = "{{ current }}";
+
+        let assistantFullResponse = '';
+        let statusDiv;
+
+        window.onload = () => {
+            const historyScript = document.getElementById('chat-history-data');
+            if (historyScript) {
+                try {
+                    const rawHistory = historyScript.textContent.trim();
+                    const history = JSON.parse(rawHistory.replace(/^\ufeff/, ''));
+                    // 如果有對話紀錄，則渲染；否則顯示提示訊息
+                    if (Array.isArray(history) && history.length > 0) {
+                        history.forEach(message => {
+                            appendMessage(message.role, message.content);
+                        });
+                    } else {
+                        displayNoHistoryMessage();
+                    }
+                } catch (e) {
+                    console.error("Failed to parse chat history:", e);
+                    console.log("Raw history:", historyScript.textContent.trim());
+                    displayNoHistoryMessage();
+                }
+            } else {
+                 displayNoHistoryMessage();
+            }
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        };
+
+        function displayNoHistoryMessage() {
+            if (chatHistory) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = 'text-center text-gray-400 mt-4';
+                messageDiv.textContent = '此房間尚無對話紀錄，請開始提問。';
+                chatHistory.appendChild(messageDiv);
+            }
+        }
+
+        chatForm?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const query = queryInput.value.trim();
+            if (!query) return;
+            
+            // 清除「尚無對話紀錄」的提示訊息
+            const noHistoryMsg = chatHistory.querySelector('.text-center.text-gray-400');
+            if (noHistoryMsg) {
+                noHistoryMsg.remove();
+            }
+
+            appendMessage('user', query);
+
+            queryInput.value = '';
+            queryInput.disabled = true;
+            exportWordBtn.disabled = true;
+            exportPptBtn.disabled = true;
+
+            const assistantMsgDiv = appendMessage('assistant', '<span class="text-gray-500 animate-pulse">正在處理中...</span>');
+            const assistantContentDiv = assistantMsgDiv.querySelector('.message-content');
+            
+            statusDiv = document.createElement('div');
+            statusDiv.className = "text-xs text-gray-400 mt-2 ml-4";
+            chatHistory.appendChild(statusDiv);
+
+            assistantFullResponse = '';
+
+            const model = modelSelect.value;
+            const topN = topNInput.value;
+            const targetLang = langSelect.value;
+            
+            try {
+                const response = await fetch(`/api/stream/${currentRoomId}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        query: query,
+                        model: model,
+                        top_n: topN,
+                        target_lang: targetLang
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder('utf-8');
+                let buffer = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) {
+                        break;
+                    }
+
+                    buffer += decoder.decode(value, { stream: true });
+                    const messages = buffer.split('\n\n');
+                    buffer = messages.pop();
+
+                    for (const msg of messages) {
+                        if (msg.startsWith('data: ')) {
+                            const data = JSON.parse(msg.substring(6));
+                            if (data.type === 'status') {
+                                statusDiv.innerHTML += `<span>${data.content}</span><br>`;
+                            } else if (data.type === 'text_chunk') {
+                                if (assistantContentDiv.querySelector('span')) {
+                                     assistantContentDiv.innerHTML = '';
+                                }
+                                assistantContentDiv.innerHTML += data.content.replace(/\n/g, '<br>');
+                                assistantFullResponse += data.content;
+                            } else if (data.type === 'complete') {
+                                // 處理最終完成訊息
+                                const finalData = JSON.parse(data.content);
+                                assistantFullResponse = finalData.response_content;
+                            }
+                            chatHistory.scrollTop = chatHistory.scrollHeight;
+                        }
+                    }
+                }
+                
+                if (assistantFullResponse) {
+                    exportWordBtn.disabled = false;
+                    exportPptBtn.disabled = false;
+                } else {
+                    assistantContentDiv.innerHTML = '<span class="text-red-500">回答失敗，請檢查後端日誌。</span>';
+                }
+
+            } catch (e) {
+                console.error("Request failed:", e);
+                assistantContentDiv.innerHTML = `<p class="text-red-500">連線錯誤，請稍後再試。(${e.message})</p>`;
+            } finally {
+                queryInput.disabled = false;
+                chatHistory.scrollTop = chatHistory.scrollHeight;
+            }
+        });
+
+        // 匯出按鈕事件處理
+        exportWordBtn?.addEventListener('click', () => exportContent('word'));
+        exportPptBtn?.addEventListener('click', () => exportContent('ppt'));
+
+        async function exportContent(format) {
+            if (!assistantFullResponse) {
+                alert("沒有內容可以匯出！");
+                return;
+            }
+
+            const response = await fetch('/export', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    content: assistantFullResponse,
+                    format: format,
+                    query: queryInput.value.trim()
+                })
+            });
+
+            if (response.ok) {
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = format === 'word' ? 'rag_export.docx' : 'rag_export.pptx';
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+            } else {
+                alert('匯出失敗，請檢查後端日誌。');
+            }
+        }
+
+        function appendMessage(role, text) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `flex mb-4 items-start ${role === 'user' ? 'justify-end' : ''}`;
+
+            const contentDiv = document.createElement('div');
+            contentDiv.className = `p-3 max-w-lg rounded-xl shadow-md ${role === 'user' ? 'bg-indigo-500 text-white' : 'bg-gray-200'}`;
+            contentDiv.innerHTML = text;
+            contentDiv.classList.add('message-content');
+
+            if (role === 'user') {
+                messageDiv.appendChild(contentDiv);
+            } else {
+                messageDiv.appendChild(contentDiv);
+            }
+
+            chatHistory.appendChild(messageDiv);
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+
+            return messageDiv;
+        }
+
+        function renameRoom(room_id) {
+            const roomNameSpan = document.getElementById(`name-${room_id}`);
+            const currentName = roomNameSpan.textContent;
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = currentName;
+            input.className = 'w-full p-1 rounded-md border border-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200';
+
+            roomNameSpan.replaceWith(input);
+            input.focus();
+
+            const saveName = async () => {
+                const newName = input.value.trim();
+                if (newName && newName !== currentName) {
+                    const response = await fetch(`/room/${room_id}/rename`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ name: newName })
+                    });
+                    if (response.ok) {
+                        roomNameSpan.textContent = newName;
+                    } else {
+                        alert('重新命名失敗，請檢查後端日誌。');
+                        roomNameSpan.textContent = currentName;
+                    }
+                } else {
+                    roomNameSpan.textContent = currentName;
+                }
+                input.replaceWith(roomNameSpan);
+            };
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    saveName();
+                }
+            });
+            input.addEventListener('blur', saveName);
+        }
+    </script>
+</body>
+</html>
